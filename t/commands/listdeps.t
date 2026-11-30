@@ -4,6 +4,9 @@ use Test::More 0.88;
 use Test::Deep;
 
 use Dist::Zilla::App::Tester;
+use Dist::Zilla::App::Command::listdeps;
+use Test::DZil;
+use Test::Fatal;
 
 # see also t/plugins/autoprereqs.t
 my %prereqs = (
@@ -129,5 +132,61 @@ for my $how (
     }
   };
 }
+
+{
+  # A munger that adds code, and so a prerequisite that AutoPrereqs finds.
+  package inc::AddsUse;
+  use Moose;
+  with 'Dist::Zilla::Role::FileMunger';
+
+  sub munge_file {
+    my ($self, $file) = @_;
+    return unless $file->name eq 'lib/DZT/Sample.pm';
+    $file->content("use DZPA::AddedByMunger;\n" . $file->content);
+  }
+}
+
+{
+  # A munger that declares that it cannot change the prerequisites, and that
+  # cannot run until they are installed, as one that loads the modules cannot.
+  package inc::NeedsPrereqs;
+  use Moose;
+  with 'Dist::Zilla::Role::PrereqNeutralMunger';
+
+  sub munge_files { die "the prerequisites of the dist are not installed\n" }
+}
+
+subtest 'a munger that cannot change the prerequisites' => sub {
+  my $tzil = Builder->from_config(
+    { dist_root => 'corpus/dist/DZT' },
+    {
+      add_files => {
+        'source/dist.ini' => simple_ini(
+          qw(GatherDir AutoPrereqs =inc::AddsUse =inc::NeedsPrereqs)
+        ),
+      },
+    },
+  );
+
+  my $prereqs;
+  is(
+    exception {
+      $prereqs = Dist::Zilla::App::Command::listdeps->prereqs($tzil);
+    },
+    undef,
+    'listdeps does not run its munge_files',
+  );
+
+  ok(
+    $prereqs && exists $prereqs->as_string_hash->{runtime}{requires}{'DZPA::AddedByMunger'},
+    'and still runs every other munger, before it reads the prerequisites',
+  );
+
+  like(
+    exception { $tzil->build },
+    qr/the prerequisites of the dist are not installed/,
+    'a build still runs its munge_files',
+  );
+};
 
 done_testing;
