@@ -16,6 +16,12 @@ command, which prints your distribution's prerequisites. You could pipe that
 list to a CPAN client like L<cpan> to install all of the dependencies in one
 quick go.
 
+To find the prerequisites, it runs the build up to the
+L<PrereqSource|Dist::Zilla::Role::PrereqSource> plugins, and then it discards
+the files.  It skips the C<munge_files> of each plugin that has the role
+L<PrereqNeutralMunger|Dist::Zilla::Role::PrereqNeutralMunger>, because such a
+plugin declares that it cannot change the prerequisites.
+
 =head1 OPTIONS
 
 =head2 --author (or --develop)
@@ -87,7 +93,8 @@ sub prereqs {
   $_->gather_files for @{ $zilla->plugins_with(-FileGatherer) };
   $_->set_file_encodings for @{ $zilla->plugins_with(-EncodingProvider) };
   $_->prune_files  for @{ $zilla->plugins_with(-FilePruner) };
-  $_->munge_files  for @{ $zilla->plugins_with(-FileMunger) };
+  $_->munge_files  for grep { ! $_->does('Dist::Zilla::Role::PrereqNeutralMunger') }
+                       @{ $zilla->plugins_with(-FileMunger) };
   $_->register_prereqs for @{ $zilla->plugins_with(-PrereqSource) };
 
   my $prereqs = $zilla->prereqs;
