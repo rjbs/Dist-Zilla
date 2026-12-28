@@ -1,6 +1,8 @@
 Revision history for {{$dist->name}}
 
 {{$NEXT}}
+        - PkgVersion handles perl v5.38 classes, if the installed PPI can parse
+          them (github #749)
 
 6.040     2026-09-26 14:10:14-04:00 America/New_York
         - let PPI documents have a filename for better error reporting (I hope)

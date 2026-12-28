@@ -723,8 +723,6 @@ subtest "perl class syntax, with a PPI that can parse it" => sub {
   my $built = sub { $tzil->slurp_file("build/lib/DZT/$_[0].pm") };
   is($built->('Block'), "${head}class DZT::Block 0.001 {\n}\n1;\n", "class NAME BLOCK");
   is($built->('Has'), "${head}class DZT::Has 1.5 :isa(DZT::Plain);\n1;\n", "class with a version");
-
-  local $TODO = "PkgVersion does not handle classes yet";
   is($built->('Plain'), "${head}class DZT::Plain 0.001;\n1;\n", "class NAME");
   is($built->('Attr'), "${head}class DZT::Attr 0.001 :isa(DZT::Plain) {\n}\n1;\n", "class with an attribute");
   is($built->('Hidden'), "${head}class # hide\n  DZT::Hidden;\n1;\n", "private class");
