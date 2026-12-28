@@ -697,7 +697,42 @@ MODULE
   }
 }
 
-subtest "perl class syntax, which PPI cannot parse" => sub {
+my $ppi_parses_class = PPI::Document->new(\"use feature 'class'; class Foo;")
+  ->find('PPI::Statement::Package');
+
+subtest "perl class syntax, with a PPI that can parse it" => sub {
+  plan skip_all => "this PPI cannot parse class syntax" unless $ppi_parses_class;
+
+  my $head = "use v5.38;\nuse experimental 'class';\n";
+  my $tzil = Builder->from_config(
+    { dist_root => 'does-not-exist' },
+    {
+      add_files => {
+        'source/dist.ini' => simple_ini('GatherDir', [ PkgVersion => { use_package => 1 } ]),
+        'source/lib/DZT/Plain.pm'  => "${head}class DZT::Plain;\n1;\n",
+        'source/lib/DZT/Block.pm'  => "${head}class DZT::Block {\n}\n1;\n",
+        'source/lib/DZT/Attr.pm'   => "${head}class DZT::Attr :isa(DZT::Plain) {\n}\n1;\n",
+        'source/lib/DZT/Has.pm'    => "${head}class DZT::Has 1.5 :isa(DZT::Plain);\n1;\n",
+        'source/lib/DZT/Hidden.pm' => "${head}class # hide\n  DZT::Hidden;\n1;\n",
+      },
+    },
+  );
+
+  $tzil->build;
+
+  my $built = sub { $tzil->slurp_file("build/lib/DZT/$_[0].pm") };
+  is($built->('Block'), "${head}class DZT::Block 0.001 {\n}\n1;\n", "class NAME BLOCK");
+  is($built->('Has'), "${head}class DZT::Has 1.5 :isa(DZT::Plain);\n1;\n", "class with a version");
+
+  local $TODO = "PkgVersion does not handle classes yet";
+  is($built->('Plain'), "${head}class DZT::Plain 0.001;\n1;\n", "class NAME");
+  is($built->('Attr'), "${head}class DZT::Attr 0.001 :isa(DZT::Plain) {\n}\n1;\n", "class with an attribute");
+  is($built->('Hidden'), "${head}class # hide\n  DZT::Hidden;\n1;\n", "private class");
+};
+
+subtest "perl class syntax, with a PPI that cannot parse it" => sub {
+  plan skip_all => "this PPI can parse class syntax" if $ppi_parses_class;
+
   my $tzil = Builder->from_config(
     { dist_root => 'does-not-exist' },
     {
