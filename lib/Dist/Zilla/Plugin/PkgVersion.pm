@@ -241,7 +241,7 @@ sub munge_perl {
       next;
     }
 
-    if ($stmt->content =~ /package\s*(?:#.*)?\n\s*\Q$package/) {
+    if ($stmt->content =~ /(?:package|class)\s*(?:#.*)?\n\s*\Q$package/) {
       $self->log([ 'skipping private package %s in %s', $package, $file->name ]);
       next;
     }
@@ -258,7 +258,10 @@ sub munge_perl {
           : PPI::Token::Number->new($version)
           ;
 
-      if (my ($block) = grep {; $_->isa('PPI::Structure::Block') } $stmt->schildren) {
+      my ($keyword, $name, $next) = $stmt->schildren;
+      my ($block) = grep {; $_->isa('PPI::Structure::Block') } $stmt->schildren;
+
+      if ($block || $keyword->content eq 'class') {
         # Okay, we've encountered `package NAME BLOCK` and want to turn it into
         # `package NAME VERSION BLOCK` but, to quote the PPI documentation,
         # "we're on our own here".
@@ -268,10 +271,10 @@ sub munge_perl {
         # or top-level package in a file, so the TRIAL comment can be
         # elsewhere. -- rjbs, 2021-06-12
         #
-        # First off, let's make sure we do not already have a version.  If the
-        # "version" has a "{" in it, it's just the block, and we're good.
-        # Otherwise, it's going to be a real version and we need to skip.
-        if ($stmt->version !~ /\{/) {
+        # First off, let's make sure we do not already have a version.  Without
+        # one, ->version can return the block or the ":" of a class attribute,
+        # so check for a number instead.
+        if ($next && $next->isa('PPI::Token::Number')) {
           $self->log([
             "skipping package %s with version %s declared",
             $stmt->namespace,
@@ -280,11 +283,13 @@ sub munge_perl {
           next STATEMENT;
         }
 
-        # Okay, there's a block (which we have in $block) but no version.  So,
-        # we stick a Number / Number::Version in front of the block, then a
+        # Okay, there's no version.  So, we stick a Number / Number::Version
+        # after the name, where it also precedes any class attributes, then a
         # space between them.
-        $block->insert_before( $version_token );
-        $block->insert_before( PPI::Token::Whitespace->new(q{ }) );
+        $name->insert_after( $version_token );
+        $name->insert_after( PPI::Token::Whitespace->new(q{ }) );
+        $stmt->insert_after( PPI::Token::Comment->new(' # TRIAL') )
+          if !$block && $self->zilla->is_trial;
         $munged = 1;
         next STATEMENT;
       }
